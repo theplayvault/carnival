@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Carnival Shootout - 1986 Arcade CRT</title>
+  <link rel="preconnect" href="https://googleapis.com" />
+  <link rel="preconnect" href="https://gstatic.com" crossorigin />
+  <link href="https://googleapis.com" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: "Press Start 2P", "Courier New", monospace;
+    }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background-color: #0d0c10;
+      display: flex; justify-content: center; align-items: center;
+      touch-action: none;
+    }
+    #scaler {
+      transform-origin: center center;
+      display: flex; justify-content: center; align-items: center;
+    }
+    .crt-screen {
+      position: relative;
+      background-color: #11131a;
+      border-radius: 28px;
+      padding: 1.1rem 1.4rem;
+      overflow: hidden;
+      color: #f8fafc;
+      text-shadow: 0 0 6px rgba(255, 255, 255, 0.45);
+      box-shadow:
+        inset 0 0 65px rgba(0, 0, 0, 0.94),
+        0 0 30px rgba(0, 0, 0, 0.92),
+        0 0 0 14px #22242c,
+        0 0 0 18px #363945;
+    }
+    .crt-screen::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      background:
+        linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.38) 50%),
+        linear-gradient(90deg, rgba(255, 0, 0, 0.045), rgba(0, 255, 0, 0.03), rgba(0, 120, 255, 0.045));
+      background-size: 100% 4px, 6px 100%;
+      animation: subpixel-shimmer 0.016s steps(2, end) infinite;
+    }
+    .crt-screen::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 11;
+      pointer-events: none;
+      background: radial-gradient(circle at center, rgba(255, 255, 255, 0.05) 50%, rgba(0, 0, 0, 0.58) 100%);
+      animation: crt-flicker 0.033s infinite;
+    }
+    .scan-bar {
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 20px;
+      background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0));
+      z-index: 12;
+      pointer-events: none;
+      animation: scan-roll 6s linear infinite;
+    }
+    .crt-content {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      animation: raster-pixel-jitter 0.016s steps(2, end) infinite;
+    }
+    .top-bar {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      padding: 0 4px;
+      gap: 10px;
+    }
+    .game-title {
+      font-size: 0.88rem;
+      letter-spacing: 2px;
+      color: #facc15;
+      text-shadow: 2px 2px 0 #b91c1c, 0 0 10px rgba(250, 204, 21, 0.5);
+    }
+    .top-actions { display: flex; gap: 6px; }
+    .crt-btn {
+      background: #1e212b;
+      color: #f1f5f9;
+      border: 1.5px solid #94a3b8;
+      padding: 5px 8px;
+      font-size: 0.5rem;
+      cursor: pointer;
+      box-shadow: 0 2px 0 #0f1117;
+    }
+    .crt-btn:hover, .crt-btn:active {
+      background: #facc15;
+      color: #11131a;
+      border-color: #fef08a;
+    }
+    .cabinet-wrap {
+      position: relative;
+      border: 3px solid #475569;
+      background: #000;
+      box-shadow: 0 0 18px rgba(0, 0, 0, 0.9);
+    }
+    canvas {
+      display: block;
+      width: 640px;
+      height: 480px;
+      background: #170e24;
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      cursor: none;
+    }
+    .overlay-menu {
+      position: absolute;
+      inset: 0;
+      background: rgba(12, 10, 20, 0.88);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      z-index: 5;
+      text-align: center;
+      padding: 24px;
+    }
+    .overlay-menu.active { display: flex; }
+    .overlay-menu h2 {
+      color: #facc15;
+      font-size: 1.2rem;
+      text-shadow: 2px 2px 0 #dc2626;
+      line-height: 1.4;
+    }
+    .overlay-menu p {
+      color: #e2e8f0;
+      font-size: 0.58rem;
+      line-height: 1.7;
+      max-width: 480px;
+    }
+    .overlay-menu .crt-btn {
+      font-size: 0.74rem;
+      padding: 10px 18px;
+      border-color: #facc15;
+      color: #facc15;
+    }
+    .overlay-menu .crt-btn:hover {
+      background: #facc15;
+      color: #11131a;
+    }
+    .footer-bar {
+      margin-top: 8px;
+      font-size: 0.48rem;
+      color: #94a3b8;
+      text-align: center;
+    }
+
+    @keyframes raster-pixel-jitter {
+      0% {
+        transform: translateX(-0.6px);
+        text-shadow: -0.8px 0 rgba(255, 35, 35, 0.45), 0.8px 0 rgba(35, 220, 255, 0.45);
+      }
+      50% {
+        transform: translateX(0.6px);
+        text-shadow: 0.8px 0 rgba(255, 35, 35, 0.45), -0.8px 0 rgba(35, 220, 255, 0.45);
+      }
+      100% {
+        transform: translateX(-0.6px);
+      }
+    }
+    @keyframes subpixel-shimmer {
+      0% { background-position: 0 0, 0 0; }
+      50% { background-position: 0 0, 1.5px 0; }
+      100% { background-position: 0 0, 0 0; }
+    }
+    @keyframes crt-flicker { 0% { opacity: 0.96; } 50% { opacity: 1; } 100% { opacity: 0.98; } }
+    @keyframes scan-roll { 0% { transform: translateY(-25px); } 100% { transform: translateY(650px); } }
+  </style>
+</head>
+<body>
+  <div id="scaler">
+    <div class="crt-screen" id="crtScreen">
+      <div class="scan-bar"></div>
+      <div class="crt-content">
+        <div class="top-bar">
+          <div class="game-title">CARNIVAL SHOOTOUT</div>
+          <div class="top-actions">
+            <button type="button" class="crt-btn" id="sfxBtn">SFX:ON [N]</button>
+            <button type="button" class="crt-btn" id="bgmBtn">BGM:ON [B]</button>
+            <button type="button" class="crt-btn" id="pauseBtn">PAUSE [ESC]</button>
+          </div>
+        </div>
+
+        <div class="cabinet-wrap">
+          <canvas id="gameCanvas" width="320" height="240"></canvas>
+          <div class="overlay-menu active" id="overlayMenu">
+            <h2 id="overlayTitle">CARNIVAL SHOOTOUT</h2>
+            <p id="overlaySub">SHATTER BEER & WINE BOTTLES AND KNOCK CANS OFF SHELVES!<br/>CLICK OR TAP TO FIRE CORK GUN</p>
+            <button type="button" class="crt-btn" id="startBtn">START [ENTER]</button>
+          </div>
+        </div>
+
+        <div class="footer-bar">
+          CLICK / TAP: SHOOT CORK · N: SFX · B: MUSIC · ESC / P: PAUSE
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const scaler = document.getElementById("scaler");
+    const crtScreen = document.getElementById("crtScreen");
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+
+    const overlayMenu = document.getElementById("overlayMenu");
+    const overlayTitle = document.getElementById("overlayTitle");
+    const overlaySub = document.getElementById("overlaySub");
+    const startBtn = document.getElementById("startBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const sfxBtn = document.getElementById("sfxBtn");
+    const bgmBtn = document.getElementById("bgmBtn");
+
+    function fitToViewport() {
+      scaler.style.transform = "scale(1)";
+      const rect = crtScreen.getBoundingClientRect();
+      const pad = 32;
+      const scale = Math.min(1.25, (window.innerWidth - pad) / rect.width, (window.innerHeight - pad) / rect.height);
+      scaler.style.transform = `scale(${scale})`;
+    }
+    window.addEventListener("resize", fitToViewport);
+
+    // 8-Bit Sound Effects & Classic Circus Calliope Soundtrack
+    let audioCtx = null;
+    let sfxOn = true;
+    let bgmOn = true;
+    let bgmTimer = null;
+    let bgmStep = 0;
+
+    function getAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playTone(f1, f2, dur, type = "square", vol = 0.07, delay = 0) {
+      if (!sfxOn) return;
+      const ac = getAudio();
+      if (!ac) return;
+      const t = ac.currentTime + delay;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f1, t);
+      if (f2) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
+      gain.gain.setValueAtTime(vol, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(t);
+      osc.stop(t + dur);
+    }
+
+    // White-noise + high-frequency crystal sparkle for 8-bit bottle shatter
+    function playGlassShatter() {
+      if (!sfxOn) return;
+      const ac = getAudio();
+      if (!ac) return;
+      const t = ac.currentTime;
+
+      const sampleCount = Math.floor(ac.sampleRate * 0.24);
+      const buffer = ac.createBuffer(1, sampleCount, ac.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleCount * 0.35));
+      }
+
+      const noise = ac.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ac.createBiquadFilter();
+      filter.type = "highpass";
+      filter.frequency.setValueAtTime(1900, t);
+
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.18, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ac.destination);
+      noise.start(t);
+
+      // High-pitched tinkling glass shards
+      const tinkles = new Array(2400, 3100, 1950, 2850, 3500);
+      tinkles.forEach((freq, idx) => {
+        playTone(freq, freq * 0.72, 0.055, "square", 0.055, idx * 0.028);
+      });
+    }
+
+    const sfx = {
+      corkPop: () => {
+        playTone(340, 90, 0.075, "triangle", 0.13, 0);
+        playTone(720, 210, 0.045, "square", 0.055, 0);
+      },
+      hitCan: () => {
+        playTone(1040, 1480, 0.06, "square", 0.075, 0);
+        playTone(1380, 740, 0.09, "triangle", 0.085, 0.04);
+      },
+      hitBox: () => {
+        playTone(230, 105, 0.09, "triangle", 0.12, 0);
+        playTone(175, 85, 0.08, "square", 0.055, 0.03);
+      },
+      hitGold: () => {
+        playTone(880, 1320, 0.08, "square", 0.085, 0);
+        playTone(1320, 1760, 0.14, "square", 0.085, 0.07);
+      },
+      shatter: playGlassShatter,
+      shelfDrop: () => playTone(185, 80, 0.065, "triangle", 0.065, 0),
+      levelClear: () => {
+        const notes = new Array(523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50);
+        notes.forEach((n, i) => playTone(n, null, 0.1, "square", 0.075, i * 0.1));
+      },
+      gameOver: () => {
+        const notes = new Array(392, 349.23, 329.63, 293.66, 261.63);
+        notes.forEach((n, i) => playTone(n, n * 0.9, 0.16, "sawtooth", 0.075, i * 0.15));
+      }
+    };
+
+    // Classic Circus / Carnival March ("Entry of the Gladiators" Calliope)
+    const CARNIVAL_LEAD = new Array(
+      523.25, 493.88, 466.16, 440.00, 415.30, 392.00, 369.99, 349.23,
+      329.63, 392.00, 523.25, 493.88, 466.16, 440.00, 415.30, 392.00,
+      440.00, 415.30, 392.00, 369.99, 349.23, 329.63, 311.13, 293.66,
+      261.63, 329.63, 392.00, 523.25, 659.25, 0,      523.25, 0,
+      659.25, 587.33, 523.25, 493.88, 440.00, 493.88, 523.25, 587.33,
+      659.25, 523.25, 440.00, 523.25, 392.00, 0,      392.00, 0,
+      587.33, 523.25, 493.88, 440.00, 392.00, 440.00, 493.88, 587.33,
+      523.25, 392.00, 329.63, 392.00, 261.63, 0,      261.63, 0
+    );
+    const CARNIVAL_BASS = new Array(
+      130.81, 261.63, 196.00, 261.63, 130.81, 261.63, 196.00, 261.63,
+      130.81, 261.63, 196.00, 261.63, 130.81, 261.63, 196.00, 261.63,
+      146.83, 293.66, 196.00, 293.66, 146.83, 293.66, 196.00, 293.66,
+      130.81, 196.00, 261.63, 196.00, 130.81, 0,      130.81, 0,
+      130.81, 261.63, 196.00, 261.63, 174.61, 261.63, 220.00, 261.63,
+      130.81, 261.63, 174.61, 261.63, 196.00, 293.66, 246.94, 293.66,
+      196.00, 293.66, 246.94, 293.66, 196.00, 293.66, 246.94, 293.66,
+      130.81, 196.00, 261.63, 196.00, 130.81, 0,      130.81, 0
+    );
+
+    function scheduleCalliopeStep() {
+      if (!bgmOn || !running || paused || gameOver) return;
+      const ac = getAudio();
+      if (!ac) return;
+
+      const idx = bgmStep % CARNIVAL_LEAD.length;
+      const lead = CARNIVAL_LEAD[idx];
+      const bass = CARNIVAL_BASS[idx];
+      const stepMs = 128;
+      const dur = 0.115;
+      const t = ac.currentTime;
+
+      if (lead > 0) {
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = "square";
+        osc.frequency.setValueAtTime(lead, t);
+        gain.gain.setValueAtTime(0.026, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(t);
+        osc.stop(t + dur);
+
+        // Calliope octave pipe shimmer
+        const pipe = ac.createOscillator();
+        const pGain = ac.createGain();
+        pipe.type = "triangle";
+        pipe.frequency.setValueAtTime(lead * 2, t);
+        pGain.gain.setValueAtTime(0.014, t);
+        pGain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        pipe.connect(pGain);
+        pGain.connect(ac.destination);
+        pipe.start(t);
+        pipe.stop(t + dur);
+      }
+
+      if (bass > 0) {
+        const bOsc = ac.createOscillator();
+        const bGain = ac.createGain();
+        bOsc.type = "triangle";
+        bOsc.frequency.setValueAtTime(bass, t);
+        bGain.gain.setValueAtTime(0.042, t);
+        bGain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        bOsc.connect(bGain);
+        bGain.connect(ac.destination);
+        bOsc.start(t);
+        bOsc.stop(t + dur);
+      }
+
+      bgmStep++;
+      bgmTimer = setTimeout(scheduleCalliopeStep, stepMs);
+    }
+
+    function stopMusic() {
+      if (bgmTimer) {
+        clearTimeout(bgmTimer);
+        bgmTimer = null;
+      }
+    }
+
+    function startMusic() {
+      stopMusic();
+      if (bgmOn && running && !paused && !gameOver) {
+        scheduleCalliopeStep();
+      }
+    }
+    let score = 0;
+    let level = 1;
+    let ammo = 12;
+    let combo = 0;
+    let frame = 0;
+    let running = false;
+    let paused = false;
+    let gameOver = false;
+    let levelBannerTimer = 0;
+
+    let mouseX = 160;
+    let mouseY = 120;
+    let gunRecoil = 0;
+    let muzzleFlash = 0;
+
+    let shelves = new Array();
+    let targets = new Array();
+    let particles = new Array();
+    let popups = new Array();
+
+    const TARGET_TYPES = {
+      juiceRed:   { kind: "box",    w: 12, h: 17, pts: 100, body: "#ef4444", stripe: "#fef08a", straw: "#ffffff", glass: false },
+      juiceBlue:  { kind: "box",    w: 12, h: 17, pts: 100, body: "#3b82f6", stripe: "#bae6fd", straw: "#facc15", glass: false },
+      canCola:    { kind: "can",    w: 10, h: 16, pts: 150, body: "#dc2626", stripe: "#f8fafc", top: "#94a3b8",   glass: false },
+      canLime:    { kind: "can",    w: 10, h: 16, pts: 150, body: "#16a34a", stripe: "#fde047", top: "#94a3b8",   glass: false },
+      canGold:    { kind: "can",    w: 11, h: 17, pts: 350, body: "#f59e0b", stripe: "#fef9c3", top: "#fde047",   glass: false },
+      beerAmber:  { kind: "bottle", w: 10, h: 20, pts: 200, body: "#b45309", label: "#fde047",  cap: "#ef4444",   glass: true, shard: "#f59e0b" },
+      beerGreen:  { kind: "bottle", w: 10, h: 20, pts: 200, body: "#15803d", label: "#f8fafc",  cap: "#facc15",   glass: true, shard: "#4ade80" },
+      wineRed:    { kind: "wine",   w: 11, h: 23, pts: 250, body: "#4c0519", label: "#fef3c7",  cap: "#dc2626",   glass: true, shard: "#be123c" },
+      wineGreen:  { kind: "wine",   w: 11, h: 23, pts: 250, body: "#14532d", label: "#fde68a",  cap: "#f59e0b",   glass: true, shard: "#22c55e" }
+    };
+
+    function spawnPopup(x, y, text, color = "#facc15") {
+      popups.push({ x: Math.round(x), y: Math.round(y), text, color, life: 55 });
+    }
+
+    function spawnBurst(x, y, color, count = 8) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 0.8 + Math.random() * 1.9;
+        particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 0.9,
+          size: 2 + Math.floor(Math.random() * 2),
+          color,
+          life: 22 + Math.floor(Math.random() * 14)
+        });
+      }
+    }
+
+    function spawnGlassShards(x, y, mainColor) {
+      const colors = new Array(mainColor, "#ffffff", "#e0f2fe", mainColor);
+      for (let i = 0; i < 18; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 1.0 + Math.random() * 2.4;
+        particles.push({
+          x: x + (Math.random() - 0.5) * 6,
+          y: y + (Math.random() - 0.5) * 8,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 1.2,
+          size: i % 3 === 0 ? 3 : 2,
+          color: colors[i % colors.length],
+          life: 26 + Math.floor(Math.random() * 16)
+        });
+      }
+    }
+
+    function buildLevel(lvl) {
+      shelves = new Array();
+      targets = new Array();
+      particles = new Array();
+      combo = 0;
+      levelBannerTimer = 95;
+
+      const shelfYs = new Array(78, 136, 194);
+      const pool = new Array(
+        "juiceRed", "beerAmber", "canCola", "wineRed",
+        "juiceBlue", "beerGreen", "canLime", "wineGreen"
+      );
+
+      shelfYs.forEach((sy, idx) => {
+        const moveSpeed = lvl === 1 ? 0 : (0.3 + lvl * 0.11) * (idx % 2 === 0 ? 1 : -1);
+        const shelfW = lvl === 1 ? 236 : Math.max(165, 224 - lvl * 8);
+        const shelfX = Math.round((canvas.width - shelfW) / 2);
+
+        shelves.push({
+          x: shelfX,
+          y: sy,
+          w: shelfW,
+          h: 6,
+          vx: moveSpeed,
+          minX: 20,
+          maxX: canvas.width - 20 - shelfW
+        });
+
+        const count = Math.min(6, 3 + Math.floor((lvl + idx) / 2));
+        const spacing = (shelfW - 30) / Math.max(1, count - 1);
+
+        for (let i = 0; i < count; i++) {
+          const isGold = (lvl >= 2 && idx === 0 && i === Math.floor(count / 2));
+          const typeKey = isGold ? "canGold" : pool[(lvl + idx * 3 + i) % pool.length];
+          const spec = TARGET_TYPES[typeKey];
+
+          const relX = count === 1 ? shelfW / 2 : 15 + i * spacing;
+          targets.push({
+            typeKey,
+            ...spec,
+            shelfIdx: idx,
+            relX,
+            x: shelfX + relX,
+            y: sy - spec.h / 2,
+            vx: 0,
+            vy: 0,
+            angle: 0,
+            vAngle: 0,
+            knocked: false,
+            cleared: false
+          });
+        }
+      });
+
+      ammo = targets.length + Math.max(4, 8 - lvl);
+    }
+
+    function fireAt(tx, ty) {
+      if (!running || paused || gameOver || ammo <= 0) return;
+
+      ammo--;
+      gunRecoil = 7;
+      muzzleFlash = 5;
+      sfx.corkPop();
+
+      spawnBurst(tx, ty, "#fde68a", 5);
+
+      let hitAny = false;
+      for (let i = targets.length - 1; i >= 0; i--) {
+        const t = targets[i];
+        if (t.cleared) continue;
+
+        const halfW = t.w * 0.72;
+        const halfH = t.h * 0.72;
+        if (Math.abs(tx - t.x) <= halfW && Math.abs(ty - t.y) <= halfH) {
+          hitAny = true;
+          combo++;
+
+          const sidePush = (t.x - tx) * 0.25 + (Math.random() - 0.5) * 1.8;
+          const bonus = combo > 1 ? (combo - 1) * 25 : 0;
+          const gained = t.pts + bonus;
+
+          if (t.glass) {
+            // Beer & wine bottles shatter immediately into flying glass shards!
+            t.knocked = true;
+            t.cleared = true;
+            score += gained;
+            sfx.shatter();
+            spawnGlassShards(t.x, t.y, t.shard);
+            spawnPopup(t.x, t.y - 10, combo > 1 ? `SHATTER +${gained} x${combo}` : `SHATTER +${gained}`, "#38bdf8");
+          } else if (!t.knocked) {
+            t.knocked = true;
+            t.vx = sidePush;
+            t.vy = -2.4 - Math.random() * 1.1;
+            t.vAngle = (sidePush >= 0 ? 1 : -1) * (0.16 + Math.random() * 0.14);
+            score += gained;
+
+            if (t.typeKey === "canGold") sfx.hitGold();
+            else if (t.kind === "can") sfx.hitCan();
+            else sfx.hitBox();
+
+            spawnBurst(t.x, t.y, t.body, 10);
+            spawnPopup(t.x, t.y - 10, combo > 1 ? `+${gained} x${combo}` : `+${gained}`, t.typeKey === "canGold" ? "#fde047" : "#4ade80");
+          } else {
+            t.vx += sidePush * 0.8;
+            t.vy = -2.8;
+            t.vAngle *= -1.2;
+            score += 50;
+            sfx.hitCan();
+            spawnBurst(t.x, t.y, "#facc15", 6);
+            spawnPopup(t.x, t.y - 9, "+50!", "#38bdf8");
+          }
+          break;
+        }
+      }
+
+      if (!hitAny) {
+        combo = 0;
+        spawnPopup(tx, ty - 6, "MISS", "#94a3b8");
+      }
+    }
+    function updatePhysics() {
+      if (gunRecoil > 0) gunRecoil = Math.max(0, gunRecoil - 0.8);
+      if (muzzleFlash > 0) muzzleFlash--;
+      if (levelBannerTimer > 0) levelBannerTimer--;
+
+      for (const s of shelves) {
+        if (s.vx !== 0) {
+          s.x += s.vx;
+          if (s.x <= s.minX) {
+            s.x = s.minX;
+            s.vx = Math.abs(s.vx);
+          } else if (s.x >= s.maxX) {
+            s.x = s.maxX;
+            s.vx = -Math.abs(s.vx);
+          }
+        }
+      }
+
+      for (const t of targets) {
+        if (t.cleared) continue;
+
+        if (!t.knocked) {
+          const s = shelves[t.shelfIdx];
+          t.x = s.x + t.relX;
+          t.y = s.y - t.h / 2;
+        } else {
+          t.vy += 0.18;
+          t.x += t.vx;
+          t.y += t.vy;
+          t.angle += t.vAngle;
+
+          for (let si = t.shelfIdx + 1; si < shelves.length; si++) {
+            const lower = shelves[si];
+            if (
+              t.vy > 0 &&
+              t.y + t.h * 0.4 >= lower.y &&
+              t.y - t.h * 0.4 <= lower.y + lower.h &&
+              t.x >= lower.x &&
+              t.x <= lower.x + lower.w
+            ) {
+              t.y = lower.y - t.h * 0.4;
+              t.vy = -t.vy * 0.42;
+              t.vx += (Math.random() - 0.5) * 1.4;
+              t.vAngle *= 1.15;
+              sfx.shelfDrop();
+            }
+          }
+
+          if (t.y > canvas.height + 24 || t.x < -24 || t.x > canvas.width + 24) {
+            t.cleared = true;
+          }
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.12;
+        p.life--;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const pop = popups[i];
+        pop.y -= 0.4;
+        pop.life--;
+        if (pop.life <= 0) popups.splice(i, 1);
+      }
+
+      const anyStanding = targets.some(t => !t.knocked);
+      const allCleared = targets.every(t => t.cleared);
+
+      if (!anyStanding && allCleared) {
+        const ammoBonus = ammo * 75;
+        score += ammoBonus;
+        if (ammoBonus > 0) {
+          spawnPopup(canvas.width / 2, 110, `BONUS +${ammoBonus}`, "#facc15");
+        }
+        level++;
+        sfx.levelClear();
+        buildLevel(level);
+      } else if (ammo <= 0 && anyStanding && targets.every(t => !t.knocked || t.cleared)) {
+        gameOver = true;
+        running = false;
+        stopMusic();
+        sfx.gameOver();
+        overlayTitle.textContent = "OUT OF CORKS!";
+        overlaySub.textContent = `SCORE: ${score} · STAGE ${level}`;
+        startBtn.textContent = "AGAIN [ENTER]";
+        overlayMenu.classList.add("active");
+      }
+    }
+
+    function drawCarnivalBooth() {
+      ctx.fillStyle = "#170e24";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const stripeW = 20;
+      for (let x = 0; x < canvas.width; x += stripeW) {
+        ctx.fillStyle = (x / stripeW) % 2 === 0 ? "#241336" : "#1b0e29";
+        ctx.fillRect(x, 26, stripeW, canvas.height - 46);
+      }
+
+      // Pixelated wooden side pillars
+      ctx.fillStyle = "#78350f";
+      ctx.fillRect(0, 22, 14, canvas.height - 22);
+      ctx.fillRect(canvas.width - 14, 22, 14, canvas.height - 22);
+      ctx.fillStyle = "#92400e";
+      ctx.fillRect(2, 22, 3, canvas.height - 22);
+      ctx.fillRect(canvas.width - 11, 22, 3, canvas.height - 22);
+      ctx.fillStyle = "#451a03";
+      for (let py = 32; py < canvas.height - 20; py += 16) {
+        ctx.fillRect(6, py, 2, 7);
+        ctx.fillRect(canvas.width - 8, py + 6, 2, 7);
+      }
+
+      // Pixelated wooden shelves
+      for (const s of shelves) {
+        const sx = Math.round(s.x);
+        const sy = Math.round(s.y);
+        const sw = Math.round(s.w);
+
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(sx + 6, sy + s.h, 6, 3);
+        ctx.fillRect(sx + 6, sy + s.h + 3, 4, 3);
+        ctx.fillRect(sx + 6, sy + s.h + 6, 2, 3);
+
+        ctx.fillRect(sx + sw - 12, sy + s.h, 6, 3);
+        ctx.fillRect(sx + sw - 10, sy + s.h + 3, 4, 3);
+        ctx.fillRect(sx + sw - 8, sy + s.h + 6, 2, 3);
+
+        ctx.fillStyle = "#b45309";
+        ctx.fillRect(sx, sy, sw, s.h);
+        ctx.fillStyle = "#f59e0b";
+        ctx.fillRect(sx, sy, sw, 1);
+        ctx.fillStyle = "#451a03";
+        ctx.fillRect(sx, sy + s.h - 1, sw, 1);
+        ctx.fillStyle = "#78350f";
+        for (let gx = sx + 8; gx < sx + sw - 10; gx += 18) {
+          ctx.fillRect(gx, sy + 2, 8, 1);
+          ctx.fillRect(gx + 6, sy + 4, 6, 1);
+        }
+      }
+    }
+
+    function drawTarget(t) {
+      if (t.cleared) return;
+      ctx.save();
+      ctx.translate(Math.round(t.x), Math.round(t.y));
+      const steppedAngle = Math.round(t.angle / 0.26) * 0.26;
+      ctx.rotate(steppedAngle);
+
+      const hw = Math.floor(t.w / 2);
+      const hh = Math.floor(t.h / 2);
+
+      if (t.kind === "box") {
+        ctx.fillStyle = t.straw;
+        ctx.fillRect(1, -hh - 4, 2, 4);
+        ctx.fillRect(1, -hh - 5, 4, 2);
+
+        ctx.fillStyle = t.body;
+        ctx.fillRect(-hw, -hh, t.w, t.h);
+
+        ctx.fillStyle = t.stripe;
+        ctx.fillRect(-hw + 1, -2, t.w - 2, 5);
+        ctx.fillStyle = "rgba(255,255,255,0.4)";
+        ctx.fillRect(-hw + 1, -hh + 1, 2, t.h - 2);
+      } else if (t.kind === "can") {
+        ctx.fillStyle = t.top;
+        ctx.fillRect(-hw + 1, -hh, t.w - 2, 2);
+        ctx.fillRect(-hw + 1, hh - 2, t.w - 2, 2);
+
+        ctx.fillStyle = t.body;
+        ctx.fillRect(-hw, -hh + 2, t.w, t.h - 4);
+
+        ctx.fillStyle = t.stripe;
+        ctx.fillRect(-hw, -2, t.w, 4);
+
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        ctx.fillRect(-hw + 2, -hh + 2, 2, t.h - 4);
+      } else if (t.kind === "bottle") {
+        // Pixelated Beer Bottle (narrow neck + cap + sloped shoulder + label)
+        ctx.fillStyle = t.cap;
+        ctx.fillRect(-2, -hh, 4, 2);
+
+        ctx.fillStyle = t.body;
+        ctx.fillRect(-2, -hh + 2, 4, 5);
+        ctx.fillRect(-4, -hh + 7, 8, 2);
+        ctx.fillRect(-hw, -hh + 9, t.w, t.h - 9);
+
+        ctx.fillStyle = t.label;
+        ctx.fillRect(-hw + 1, -1, t.w - 2, 5);
+
+        ctx.fillStyle = "rgba(255,255,255,0.5)";
+        ctx.fillRect(-hw + 2, -hh + 9, 2, t.h - 11);
+        ctx.fillRect(-1, -hh + 3, 1, 4);
+      } else if (t.kind === "wine") {
+        // Pixelated Tall Wine Bottle (foil capsule + long neck + square shoulders + label)
+        ctx.fillStyle = t.cap;
+        ctx.fillRect(-2, -hh, 4, 4);
+
+        ctx.fillStyle = t.body;
+        ctx.fillRect(-2, -hh + 4, 4, 5);
+        ctx.fillRect(-4, -hh + 9, 8, 2);
+        ctx.fillRect(-hw, -hh + 11, t.w, t.h - 11);
+
+        ctx.fillStyle = t.label;
+        ctx.fillRect(-hw + 1, 0, t.w - 2, 6);
+
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        ctx.fillRect(-hw + 2, -hh + 11, 2, t.h - 13);
+        ctx.fillRect(-1, -hh + 5, 1, 4);
+      }
+
+      ctx.restore();
+    }
+    function drawPixelGun(baseX, baseY, ang, recoil, flash, hasCork) {
+      const cos = Math.cos(ang);
+      const sin = Math.sin(ang);
+
+      function plotPixel(localX, localY, color) {
+        const rx = Math.round(baseX + localX * cos - (localY + recoil) * sin);
+        const ry = Math.round(baseY + localX * sin + (localY + recoil) * cos);
+        ctx.fillStyle = color;
+        ctx.fillRect(rx - 1, ry - 1, 2, 2);
+      }
+
+      for (let y = -12; y <= 4; y += 2) {
+        const halfW = y > -4 ? 5 : 4;
+        for (let x = -halfW; x <= halfW; x += 2) {
+          plotPixel(x, y, x < 0 ? "#92400e" : "#78350f");
+        }
+      }
+
+      for (let y = -28; y < -12; y += 2) {
+        plotPixel(-3, y, "#64748b");
+        plotPixel(-1, y, "#cbd5e1");
+        plotPixel(1, y, "#475569");
+        plotPixel(3, y, "#1e293b");
+      }
+
+      plotPixel(0, -29, "#facc15");
+      if (hasCork) {
+        for (let y = -33; y <= -30; y += 2) {
+          plotPixel(-2, y, "#d97706");
+          plotPixel(0, y, "#f59e0b");
+          plotPixel(2, y, "#b45309");
+        }
+      }
+
+      if (flash > 0) {
+        const fPts = new Array(
+          new Array(0, -36), new Array(-4, -34), new Array(4, -34),
+          new Array(-2, -38), new Array(2, -38), new Array(0, -40)
+        );
+        for (const pt of fPts) {
+          plotPixel(pt[0], pt[1], "#fef08a");
+        }
+      }
+    }
+
+    function drawAwningAndCounter() {
+      // Pixelated red & cream carnival awning
+      const awW = 20;
+      for (let x = 0; x < canvas.width; x += awW) {
+        const isRed = (x / awW) % 2 === 0;
+        ctx.fillStyle = isRed ? "#dc2626" : "#fef3c7";
+        ctx.fillRect(x, 0, awW, 20);
+        ctx.fillRect(x + 2, 20, awW - 4, 2);
+        ctx.fillRect(x + 5, 22, awW - 10, 2);
+        ctx.fillRect(x + 8, 24, awW - 16, 1);
+      }
+
+      // Blinking Carnival Marquee Chase Lights along top awning trim
+      const phase = Math.floor(frame / 10) % 3;
+      const bulbColors = new Array("#fde047", "#38bdf8", "#fb7185");
+      for (let bx = 8, idx = 0; bx < canvas.width - 4; bx += 14, idx++) {
+        const isLit = (idx % 3) === phase;
+        // Dark bulb socket
+        ctx.fillStyle = "#1e1b4b";
+        ctx.fillRect(bx - 2, 16, 5, 5);
+
+        if (isLit) {
+          const col = bulbColors[idx % bulbColors.length];
+          ctx.fillStyle = col;
+          ctx.fillRect(bx - 1, 17, 3, 3);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(bx, 18, 1, 1);
+        } else {
+          ctx.fillStyle = "#52525b";
+          ctx.fillRect(bx - 1, 17, 3, 3);
+        }
+      }
+
+      // Top HUD bar inside awning
+      ctx.fillStyle = "rgba(10, 8, 16, 0.88)";
+      ctx.fillRect(8, 2, canvas.width - 16, 12);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(8.5, 2.5, canvas.width - 17, 11);
+
+      ctx.font = '6px "Press Start 2P", monospace';
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#facc15";
+      ctx.textAlign = "left";
+      ctx.fillText(`PTS:${score}`, 13, 9);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText(`LVL ${level}`, canvas.width / 2, 9);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = ammo <= 3 ? "#f87171" : "#4ade80";
+      ctx.fillText(`CORKS:${ammo}`, canvas.width - 13, 9);
+
+      // Pixelated wooden counter at bottom
+      ctx.fillStyle = "#451a03";
+      ctx.fillRect(0, canvas.height - 16, canvas.width, 16);
+      ctx.fillStyle = "#b45309";
+      ctx.fillRect(0, canvas.height - 16, canvas.width, 2);
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillRect(0, canvas.height - 16, canvas.width, 1);
+
+      const gunBaseX = Math.floor(canvas.width / 2);
+      const gunBaseY = canvas.height - 4;
+      const ang = Math.atan2(mouseY - gunBaseY, mouseX - gunBaseX) + Math.PI / 2;
+      drawPixelGun(gunBaseX, gunBaseY, ang, Math.round(gunRecoil), muzzleFlash, ammo > 0);
+    }
+
+    function drawCrosshair() {
+      if (!running || paused || gameOver) return;
+      const x = Math.round(mouseX);
+      const y = Math.round(mouseY);
+
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(x - 4, y - 7, 8, 1);
+      ctx.fillRect(x - 4, y + 6, 8, 1);
+      ctx.fillRect(x - 7, y - 4, 1, 8);
+      ctx.fillRect(x + 6, y - 4, 1, 8);
+
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(x - 1, y - 1, 2, 2);
+      ctx.fillRect(x - 10, y - 1, 4, 1);
+      ctx.fillRect(x + 6, y - 1, 4, 1);
+      ctx.fillRect(x - 1, y - 10, 1, 4);
+      ctx.fillRect(x - 1, y + 6, 1, 4);
+    }
+
+    function drawEffects() {
+      for (const p of particles) {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+      }
+
+      ctx.font = '6px "Press Start 2P", monospace';
+      ctx.textAlign = "center";
+      for (const pop of popups) {
+        const px = Math.round(pop.x);
+        const py = Math.round(pop.y);
+        ctx.fillStyle = "#000000";
+        ctx.fillText(pop.text, px + 1, py + 1);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, px, py);
+      }
+
+      if (levelBannerTimer > 0 && running && !paused) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+        ctx.fillRect(80, 102, 160, 28);
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(80.5, 102.5, 159, 27);
+        ctx.fillStyle = "#facc15";
+        ctx.font = '9px "Press Start 2P", monospace';
+        ctx.fillText(`STAGE ${level}`, canvas.width / 2, 117);
+      }
+    }
+
+    function startGame() {
+      getAudio();
+      score = 0;
+      level = 1;
+      bgmStep = 0;
+      gameOver = false;
+      paused = false;
+      running = true;
+      overlayMenu.classList.remove("active");
+      pauseBtn.textContent = "PAUSE [ESC]";
+      buildLevel(1);
+      sfx.levelClear();
+      startMusic();
+    }
+
+    function togglePause() {
+      if (!running || gameOver) return;
+      paused = !paused;
+      if (paused) {
+        stopMusic();
+        overlayTitle.textContent = "PAUSED";
+        overlaySub.textContent = "PRESS ESC OR RESUME TO KEEP SHOOTING";
+        startBtn.textContent = "RESUME [ESC]";
+        overlayMenu.classList.add("active");
+        pauseBtn.textContent = "RESUME [ESC]";
+      } else {
+        overlayMenu.classList.remove("active");
+        pauseBtn.textContent = "PAUSE [ESC]";
+        startMusic();
+      }
+    }
+
+    function toggleSfx() {
+      sfxOn = !sfxOn;
+      sfxBtn.textContent = sfxOn ? "SFX:ON [N]" : "SFX:OFF [N]";
+      if (sfxOn) sfx.shatter();
+    }
+
+    function toggleBgm() {
+      bgmOn = !bgmOn;
+      bgmBtn.textContent = bgmOn ? "BGM:ON [B]" : "BGM:OFF [B]";
+      if (bgmOn) startMusic();
+      else stopMusic();
+    }
+
+    startBtn.addEventListener("click", () => {
+      if (paused) togglePause();
+      else startGame();
+    });
+    pauseBtn.addEventListener("click", togglePause);
+    sfxBtn.addEventListener("click", toggleSfx);
+    bgmBtn.addEventListener("click", toggleBgm);
+
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if (e.key === "Escape" || k === "p") {
+        e.preventDefault();
+        togglePause();
+        return;
+      }
+      if (k === "n") { toggleSfx(); return; }
+      if (k === "b") { toggleBgm(); return; }
+      if (k === "enter" && (!running || gameOver)) startGame();
+    });
+
+    function getCanvasCoords(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: Math.round(((clientX - rect.left) / rect.width) * canvas.width),
+        y: Math.round(((clientY - rect.top) / rect.height) * canvas.height)
+      };
+    }
+
+    canvas.addEventListener("pointermove", (e) => {
+      const pt = getCanvasCoords(e.clientX, e.clientY);
+      mouseX = pt.x;
+      mouseY = pt.y;
+    });
+
+    canvas.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const pt = getCanvasCoords(e.clientX, e.clientY);
+      mouseX = pt.x;
+      mouseY = pt.y;
+      fireAt(pt.x, pt.y);
+    });
+
+    function loop() {
+      frame++;
+      if (running && !paused && !gameOver) {
+        updatePhysics();
+      }
+      drawCarnivalBooth();
+      for (const t of targets) drawTarget(t);
+      drawAwningAndCounter();
+      drawEffects();
+      drawCrosshair();
+
+      requestAnimationFrame(loop);
+    }
+
+    buildLevel(1);
+    fitToViewport();
+    loop();
+  </script>
+</body>
+</html>
